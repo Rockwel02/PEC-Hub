@@ -6488,35 +6488,9 @@ function renderMTD(){
       </div>`:''}
     </div>
 
-    <div class="section-label">Team Averages</div>
-    <div class="kpi-grid">
-      ${KPI_CONFIG.map(kpi=>{
-        const a=state.teamScores[kpi.id]||0;
-        const og=onGoal(a,kpi.goal);
-        const p=pct(a,kpi.goal);
-        const isOpen=state.expandedKpi===kpi.id;
-        return`<div class="kpi-card${a>0?(og?' on-goal':' below'):''}">
-          <div class="kpi-inner">
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:8px">
-              <div>
-                <div class="kpi-label">${kpi.label}</div>
-                <div><span class="kpi-score ${a>0?(og?'on-goal':'below'):'no-data'}">${a}${kpi.unit}</span><span class="kpi-goal">/ ${kpi.goal}${kpi.unit}</span></div>
-              </div>
-              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-                ${statusChip(a,kpi.goal)}
-                ${kpi.agentTable?`<button class="agent-toggle" style="color:#3b82f6;border-color:#3b82f644" onclick="state.expandedKpi=state.expandedKpi==='${kpi.id}'?null:'${kpi.id}';render()">${isOpen?'Hide ▲':'Per agent ▼'}</button>`:''}
-              </div>
-            </div>
-            <div class="progress-bar"><div class="progress-fill" style="width:${p}%;background:${a>0?(og?'#16a34a':'#e05c45'):'#e2e8f0'}"></div></div>
-          </div>
-          ${isOpen&&kpi.agentTable?`<div style="padding:0 14px 14px;border-top:1px solid #f1f5f9">${renderAgentTable(kpi.id,kpi.goal,kpi.unit)}</div>`:''}
-        </div>`;
-      }).join('')}
-    </div>
-
-    <div class="section-label" style="margin-top:22px;display:flex;align-items:center;gap:8px">
-      <span>PEC (Prospect Experience Crew) Scores</span>
-      <span style="font-size:9px;font-weight:700;color:#7c3aed;background:#f5f3ff;border:1px solid #ddd6fe;padding:2px 8px;border-radius:20px;text-transform:none">Separate report stream</span>
+    <div class="section-label" style="display:flex;align-items:center;gap:8px">
+      <span>PEC Scores</span>
+      <span style="font-size:9px;font-weight:700;color:#0d9488;background:#f0fdfa;border:1px solid #99f6e4;padding:2px 8px;border-radius:20px;text-transform:none">One funnel · whole team</span>
     </div>
     ${(() => {
       const agentScoreItems = PEC_KPI_CONFIG.filter(k=>k.group==='Agent Score');
@@ -6588,15 +6562,12 @@ function renderMTD(){
     <div class="sources" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px">
       <div class="section-label" style="margin-bottom:8px">Data Sources</div>
       ${[
-        {k:'Call Completion Rate',v:'Phone Reports - Daily MTD → Phone_Report.csv → Col M (last row)'},
-        {k:'Lead Engagement',v:'LMS Scores → agent_score.csv → Col L (last row)'},
-        {k:'Task Management',v:'LMS Scores → agent_score.csv → Col M (last row)'},
-        {k:'Lead to Scheduled Tour',v:'Tours Col C ÷ Lead Count Col E × 100'},
-        {k:'Lead to Tour',v:'(Tours Col D + Col E) ÷ Lead Count Col E × 100'},
-        {k:'Fenix Scored Calls',v:'Manual CSV upload from Fenix platform'},
-        {k:'PEC — Phone Completion',v:'Contact Center Phone Report_PEC → new_tile.csv → Col F (100% − missed call rate)'},
-        {k:'PEC — Agent Score',v:'Agent Score_PEC → agent_score.csv → Col L (Lead Engagement) / Col M (Task Management)'},
-        {k:'PEC — Lead to Scheduled/Tour',v:'Tours_PEC + Lead Count_PEC → same formula as above'},
+        {k:'Phone Completion',v:'Contact Center Phone Report_PEC → new_tile.csv → summary row (100% minus missed call rate)'},
+        {k:'Lead Engagement',v:'Agent Score_PEC → agent_score.csv → Lead Engagement Score (team avg + per agent)'},
+        {k:'Task Management',v:'Agent Score_PEC → agent_score.csv → Task Management Score (team avg + per agent)'},
+        {k:'Lead to Scheduled Tour',v:'Lead Count_PEC → Scheduled Tours ÷ Leads × 100'},
+        {k:'Lead to Tour',v:'Lead Count_PEC → (Completed Tours + Walk Ins) ÷ Leads × 100'},
+        {k:'Fenix Scored Calls',v:'PEC Fenix Performance Ranking → performance_ranking.csv → Overall Score'},
       ].map(s=>`<div style="display:flex;gap:8px;font-size:11px;margin-bottom:4px"><span style="color:#0f172a;font-weight:600;min-width:150px">${s.k}</span><span style="color:#64748b">${s.v}</span></div>`).join('')}
     </div>`;
 }
@@ -6705,16 +6676,14 @@ async function addNewPeriod(tab){
   if(!state.newPeriodLabel||!state.newPeriodLabel.trim()){alert('Please enter a label.');return;}
   const history = tab==='monthend' ? state.monthendHistory : state.quarterlyHistory;
   const newId = history.length ? Math.max(...history.map(p=>p.id))+1 : 1;
-  const baseKpis = KPI_CONFIG.map(k=>({label:k.label,actual:0,goal:k.goal,unit:k.unit}));
-  // Month-End also tracks the separate PEC report stream, prefixed so it's
-  // clearly distinguished from the original KPIs above it in the same list.
-  const pecKpis = tab==='monthend'
-    ? PEC_KPI_CONFIG.map(k=>({label:`PEC — ${k.group?k.group+': ':''}${k.label}`,actual:0,goal:k.goal,unit:k.unit}))
-    : [];
+  // One funnel, one PEC score set. New periods snapshot the unified PEC KPIs
+  // plus the Fenix team score, matching what the scorecard now shows.
+  const baseKpis = PEC_KPI_CONFIG.map(k=>({label:`${k.group?k.group+': ':''}${k.label}`,actual:0,goal:k.goal,unit:k.unit}));
+  const fenixKpi = {label:'Fenix Scored Calls',actual:0,goal:90,unit:'%'};
   history.push({
     id:newId,
     label:state.newPeriodLabel.trim(),
-    kpis:[...baseKpis, ...pecKpis],
+    kpis:[...baseKpis, fenixKpi],
   });
   state.newPeriodLabel='';
   state.showAddPeriodForm=false;
