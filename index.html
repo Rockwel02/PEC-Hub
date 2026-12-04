@@ -6562,12 +6562,12 @@ function renderMTD(){
     <div class="sources" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px">
       <div class="section-label" style="margin-bottom:8px">Data Sources</div>
       ${[
-        {k:'Phone Completion',v:'Contact Center Phone Report_PEC → new_tile.csv → summary row (100% minus missed call rate)'},
-        {k:'Lead Engagement',v:'Agent Score_PEC → agent_score.csv → Lead Engagement Score (team avg + per agent)'},
-        {k:'Task Management',v:'Agent Score_PEC → agent_score.csv → Task Management Score (team avg + per agent)'},
-        {k:'Lead to Scheduled Tour',v:'Lead Count_PEC → Scheduled Tours ÷ Leads × 100'},
-        {k:'Lead to Tour',v:'Lead Count_PEC → (Completed Tours + Walk Ins) ÷ Leads × 100'},
-        {k:'Fenix Scored Calls',v:'PEC Fenix Performance Ranking → performance_ranking.csv → Overall Score'},
+        {k:'Phone Completion',v:'Contact Center Phone_PEC_all → new_tile.csv → totals row (100% minus missed call rate)'},
+        {k:'Lead Engagement',v:'Agent Score_PEC_all → agent_score.csv → Lead Engagement Score (team avg + per agent)'},
+        {k:'Task Management',v:'Agent Score_PEC_all → agent_score.csv → Task Management Score (team avg + per agent)'},
+        {k:'Lead to Scheduled Tour',v:'Marketing Attribution_PEC_all → Scheduled Tours ÷ Leads × 100'},
+        {k:'Lead to Tour',v:'Marketing Attribution_PEC_all → (Completed Tours + Walk Ins) ÷ Leads × 100'},
+        {k:'Fenix Scored Calls',v:'Performance Ranking_PEC_all → performance_ranking.csv → Overall Score'},
       ].map(s=>`<div style="display:flex;gap:8px;font-size:11px;margin-bottom:4px"><span style="color:#0f172a;font-weight:600;min-width:150px">${s.k}</span><span style="color:#64748b">${s.v}</span></div>`).join('')}
     </div>`;
 }
