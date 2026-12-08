@@ -289,9 +289,9 @@
 // heartbeat is older than 30 seconds is treated as offline (covers the
 // case where someone just closes the tab without a clean disconnect).
 const VISITOR_NAME_KEY = 'pechub_visitor_name';
-const PRESENCE_HEARTBEAT_MS = 15 * 1000;
-const PRESENCE_REFRESH_MS = 45 * 1000;
-const PRESENCE_STALE_MS = 75 * 1000;
+const PRESENCE_HEARTBEAT_MS = 60 * 1000;
+const PRESENCE_REFRESH_MS = 180 * 1000;
+const PRESENCE_STALE_MS = 360 * 1000;
 
 let presenceHeartbeatInterval = null;
 let presenceRefreshInterval = null;
@@ -343,18 +343,37 @@ async function refreshOnlineVisitors(){
   }
 }
 
+let presenceVisibilityHooked = false;
+function presenceStartPolling(){
+  if(presenceHeartbeatInterval) clearInterval(presenceHeartbeatInterval);
+  if(presenceRefreshInterval) clearInterval(presenceRefreshInterval);
+  presenceHeartbeatInterval = setInterval(sendPresenceHeartbeat, PRESENCE_HEARTBEAT_MS);
+  presenceRefreshInterval = setInterval(refreshOnlineVisitors, PRESENCE_REFRESH_MS);
+}
+function presenceStopPolling(){
+  if(presenceHeartbeatInterval){ clearInterval(presenceHeartbeatInterval); presenceHeartbeatInterval = null; }
+  if(presenceRefreshInterval){ clearInterval(presenceRefreshInterval); presenceRefreshInterval = null; }
+}
 function startPresenceSystem(){
   const name = getVisitorName();
   if(!name){
     promptForVisitorName();
     return;
   }
+  // Pause all presence polling while the tab is in the background. Idle open
+  // tabs were the main driver of Firestore read/write usage, so a tab nobody
+  // is looking at now stops polling entirely until the person returns to it.
+  if(!presenceVisibilityHooked){
+    presenceVisibilityHooked = true;
+    document.addEventListener('visibilitychange', ()=>{
+      if(document.hidden){ presenceStopPolling(); }
+      else { sendPresenceHeartbeat(); refreshOnlineVisitors(); presenceStartPolling(); }
+    });
+  }
+  if(document.hidden){ return; } // polling starts when the tab becomes visible
   sendPresenceHeartbeat();
   refreshOnlineVisitors();
-  if(presenceHeartbeatInterval) clearInterval(presenceHeartbeatInterval);
-  if(presenceRefreshInterval) clearInterval(presenceRefreshInterval);
-  presenceHeartbeatInterval = setInterval(sendPresenceHeartbeat, PRESENCE_HEARTBEAT_MS);
-  presenceRefreshInterval = setInterval(refreshOnlineVisitors, PRESENCE_REFRESH_MS);
+  presenceStartPolling();
 }
 
 function promptForVisitorName(){
@@ -636,8 +655,8 @@ const TEAM = [
   {id:3,name:'Dianne Mercado',workStartDate:'2025-04-28',role:'Prospect Experience Coordinator',emoji:'🎯',color:'#7c3aed',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Dianne%20Mercado.jpeg',funFact:'Fun fact coming soon!',quote:'Grow through what you go through.',left:true},
   {id:4,name:'Quigly Arias',workStartDate:'2025-04-28',role:'Prospect Experience Coordinator',emoji:'🔥',color:'#d97706',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Quigly%20Arias%20New.png',funFact:'Fun fact coming soon!',quote:'Be kind, for everyone you meet is fighting a hard battle.'},
   {id:5,name:'Russel Espaldon',workStartDate:'2024-09-16',role:'Prospect Experience Coordinator',emoji:'⚡',color:'#3b82f6',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Russel%20Espaldon.jpeg',funFact:'',quote:'Progress, not perfection.'},
-  {id:6,name:'Mary Panimbagon',workStartDate:'2024-09-16',role:'Prospect Experience Coordinator',emoji:'🌸',color:'#be185d',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Mary%20Panimbagon.jpeg',funFact:'',quote:'A beautiful life is built, not found.'},
-  {id:7,name:'Jeffrey Bolo',workStartDate:'2025-03-03',role:'Prospect Experience Coordinator',emoji:'🎵',color:'#0d9488',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Jeffrey%20Bolo.jpg',funFact:'',quote:'Good things happen when people help each other.'},
+  {id:6,name:'Mary Panimbagon',workStartDate:'2024-09-16',role:'Prospect Experience Coordinator',emoji:'🌸',color:'#be185d',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Mary%20Panimbagon.jpeg',funFact:'',quote:'A beautiful life is built, not found.',noBonus:true},
+  {id:7,name:'Jeffrey Bolo',workStartDate:'2025-03-03',role:'Prospect Experience Coordinator',emoji:'🎵',color:'#0d9488',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Jeffrey%20Bolo.jpg',funFact:'',quote:'Good things happen when people help each other.',noBonus:true},
   {id:8,name:'Juliet Elaco',workStartDate:'2025-06-23',role:'Prospect Experience Coordinator',emoji:'🌈',color:'#e05c45',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Juliet%20Elaco.jpg',funFact:'',quote:'For we live by faith, not by sight.'},
   {id:9,name:'Elhora Paule',workStartDate:'2024-10-02',role:'Prospect Experience Coordinator',emoji:'🏆',color:'#7c3aed',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Elhora%20Paule.png',funFact:'',quote:'You don\'t have to have it all figured out to move forward.'},
   {id:10,name:'Charles Calidguid',workStartDate:'2024-07-29',role:'Prospect Experience Coordinator',emoji:'💡',color:'#d97706',photo:'https://raw.githubusercontent.com/Rockwel02/PEC-Hub/main/Charles%20Calidguid.jpg',funFact:'',quote:'Sapagkat gusto ko po sanang ireklamo si Sen. Pangilinan sa pagsigaw. Meron po ba sa rules natin na sinasabing pwede mong sigawan ang kapwa mo senador?'},
@@ -1313,7 +1332,7 @@ function bonusInit(){
   if(!bonusState.month) bonusState.month = String(now.getMonth()+1).padStart(2,'0');
   if(!bonusState.quarter) bonusState.quarter = BONUS_QUARTERS[Math.floor(now.getMonth()/3)].id;
 }
-function bonusAgents(){ return TEAM.filter(t=>!t.isSolo && !t.left); }
+function bonusAgents(){ return TEAM.filter(t=>!t.isSolo && !t.left && !t.noBonus); }
 function bonusKey(year,mm){ return year+'-'+mm; }
 function bonusGet(name,year,mm){ const a=bonusScores[name]; return a?a[bonusKey(year,mm)]:null; }
 // Band position: how far the value sits from Worst/Minimum toward Best/Target
