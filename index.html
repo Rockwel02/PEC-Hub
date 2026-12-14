@@ -1294,14 +1294,14 @@ const BONUS_METRICS_OLD = [
   {key:'missed',   label:'Prospect Missed Calls',  source:'Funnel', scope:'Property', best:10, worst:30, weight:10, unit:'%'},
   {key:'task',     label:'Task Management',        source:'Funnel', scope:'User',     best:9,  worst:7,  weight:20, unit:''},
 ];
-// From Jan 1, 2027: 7 equally weighted KPIs. best = full target, worst = minimum
-// threshold (all higher-is-better). Each KPI is worth $300/7 of the quarter.
+// From Q4 2026: the existing KPIs carried over at the new target values, equally
+// weighted. best = full target, worst = minimum threshold (all higher-is-better).
+// The two newer KPIs (Lead to Scheduled Tour, Callback Rate) are intentionally
+// left out for now, so each KPI below is worth $300 / 5 = $60 of the quarter.
 const BONUS_METRICS_NEW = [
   {key:'lead_eng', label:'Lead Engagement Score',     source:'Funnel', scope:'User',     best:8,  worst:6,  unit:''},
-  {key:'l2sched',  label:'Lead to Scheduled Tour',    source:'Funnel', scope:'Property', best:30, worst:10, unit:'%'},
   {key:'l2comp',   label:'Lead to Completed Tour',    source:'Funnel', scope:'Property', best:20, worst:10, unit:'%'},
   {key:'call_comp',label:'Call Completion',           source:'Funnel', scope:'Property', best:85, worst:70, unit:'%'},
-  {key:'callback', label:'Callback Rate',             source:'Funnel', scope:'Property', best:95, worst:80, unit:'%'},
   {key:'task',     label:'Task Score',                source:'Funnel', scope:'User',     best:8,  worst:6,  unit:''},
   {key:'fenix',    label:'Call Quality Score (Fenix)',source:'Fenix',  scope:'User',     best:90, worst:80, unit:'%'},
 ];
@@ -1313,9 +1313,9 @@ const BONUS_QUARTERS = [
 ];
 const BONUS_MONTH_NAMES = ['','January','February','March','April','May','June','July','August','September','October','November','December'];
 
-// The new per-KPI dollar model takes effect Jan 1, 2027. All of 2026 (and
-// earlier) keeps the old 5-metric / tier model.
-function bonusIsNewModel(year, quarterId){ return year>=2027; }
+// The new per-KPI dollar model takes effect in Q4 2026 (Oct-Dec). Q1-Q3 2026
+// and earlier keep the old weighted / tier model.
+function bonusIsNewModel(year, quarterId){ return year>=2027 || (year===2026 && quarterId==='Q4'); }
 function bonusQuarterIdOfMonth(mm){ const q=BONUS_QUARTERS.find(x=>x.months.includes(mm)); return q?q.id:'Q1'; }
 function bonusMetricsFor(year, quarterId){ return bonusIsNewModel(year,quarterId)?BONUS_METRICS_NEW:BONUS_METRICS_OLD; }
 function bonusMetricsForMonth(year, mm){ return bonusMetricsFor(year, bonusQuarterIdOfMonth(mm)); }
