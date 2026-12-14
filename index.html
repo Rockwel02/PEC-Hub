@@ -1315,7 +1315,7 @@ const BONUS_MONTH_NAMES = ['','January','February','March','April','May','June',
 
 // The new per-KPI dollar model takes effect Jan 1, 2027. All of 2026 (and
 // earlier) keeps the old 5-metric / tier model.
-function bonusIsNewModel(year, quarterId){ return year>=2027 || (year===2026 && quarterId==='Q4'); }
+function bonusIsNewModel(year, quarterId){ return year>=2027; }
 function bonusQuarterIdOfMonth(mm){ const q=BONUS_QUARTERS.find(x=>x.months.includes(mm)); return q?q.id:'Q1'; }
 function bonusMetricsFor(year, quarterId){ return bonusIsNewModel(year,quarterId)?BONUS_METRICS_NEW:BONUS_METRICS_OLD; }
 function bonusMetricsForMonth(year, mm){ return bonusMetricsFor(year, bonusQuarterIdOfMonth(mm)); }
