@@ -1301,7 +1301,7 @@ const BONUS_METRICS_OLD = [
 const BONUS_METRICS_NEW = [
   {key:'lead_eng', short:'Lead Eng',  label:'Lead Engagement Score',     source:'Funnel', scope:'User',     best:8,  worst:6,  unit:''},
   {key:'l2comp',   short:'L2 Tour',   label:'Lead to Completed Tour',    source:'Funnel', scope:'Property', best:20, worst:10, unit:'%'},
-  {key:'call_comp',short:'Call Compl',label:'Call Completion',           source:'Funnel', scope:'Property', best:85, worst:70, unit:'%'},
+  {key:'call_comp',short:'Missed %',  label:'Missed Call Rate',          source:'Funnel', scope:'Property', best:15, worst:30, unit:'%'},
   {key:'task',     short:'Task',      label:'Task Score',                source:'Funnel', scope:'User',     best:8,  worst:6,  unit:''},
   {key:'fenix',    short:'Fenix',     label:'Call Quality Score (Fenix)',source:'Fenix',  scope:'User',     best:90, worst:80, unit:'%'},
 ];
@@ -1405,6 +1405,24 @@ function bonusQuarterEarnedNew(name,year,quarter){
   const dollars=months.reduce((s,e)=>s+(e?e.dollars:0),0);
   return {dollars: Math.round(Math.min(dollars,BONUS_MAX_QUARTER)*100)/100, months};
 }
+// The $100 all-team kicker rides on top of the per-KPI pool through 2026 (so Q4
+// 2026 tops out at $300 + $100 = $400), and is retired from 2027 on.
+function bonusHasKicker(year){ return year<=2026; }
+// New-model quarter average %, used to judge kicker eligibility in Q4 2026.
+function bonusQuarterAvgNew(name,year,quarter){
+  const q=BONUS_QUARTERS.find(x=>x.id===quarter); if(!q) return null;
+  const vals=q.months.map(mm=>bonusMonthOverall(bonusGet(name,year,mm),BONUS_METRICS_NEW)).filter(x=>x).map(x=>x.pct);
+  return vals.length?Math.round(vals.reduce((s,v)=>s+v,0)/vals.length*10)/10:null;
+}
+// Kicker earned only when EVERY agent has a quarter score at/above the threshold,
+// judged on whichever model that quarter uses, and only while the year has a kicker.
+function bonusTeamKickerFor(year,quarter){
+  if(!bonusHasKicker(year)) return false;
+  const isNew=bonusIsNewModel(year,quarter);
+  const agents=bonusAgents();
+  for(const a of agents){ const avg=isNew?bonusQuarterAvgNew(a.name,year,quarter):bonusQuarterAvgOld(a.name,year,quarter); if(avg===null||avg<BONUS_KICKER_THRESHOLD) return false; }
+  return agents.length>0;
+}
 
 async function saveBonusScores(){
   const saved = await saveToFirestore('bonus_scores', {records: bonusScores, lastSynced:new Date().toISOString()});
@@ -1501,7 +1519,7 @@ function renderBonusQuarter(){
   const isNew = bonusIsNewModel(year, q.id);
   const metrics = bonusMetricsFor(year, q.id);
   const qTabs=BONUS_QUARTERS.map(x=>`<button onclick="bonusState.quarter='${x.id}';render()" style="padding:7px 13px;border-radius:9px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid ${x.id===q.id?'#7c3aed':'#e2e8f0'};background:${x.id===q.id?'#7c3aed':'#fff'};color:${x.id===q.id?'#fff':'#334155'}">${x.label}</button>`).join('');
-  const kicker = !isNew && bonusTeamKicker(year,q.id);
+  const kicker = bonusTeamKickerFor(year,q.id);
   const rows=bonusAgents().map(a=>{
     if(isNew){
       const qe=bonusQuarterEarnedNew(a.name,year,q.id);
@@ -1513,7 +1531,7 @@ function renderBonusQuarter(){
       return `<tr style="border-bottom:1px solid #f1f5f9">
         <td style="padding:8px 10px;font-size:12.5px;font-weight:700;color:#0f1e3d">${a.name}</td>
         ${cells}
-        <td style="padding:8px 10px;text-align:center;font-size:15px;font-weight:800;color:${anyData?'#15803d':'#cbd5e1'}">${anyData?'$'+qe.dollars.toFixed(2):'-'}</td>
+        <td style="padding:8px 10px;text-align:center;font-size:15px;font-weight:800;color:${anyData?'#15803d':'#cbd5e1'}">${anyData?'$'+(qe.dollars+(kicker?BONUS_KICKER:0)).toFixed(2):'-'}${kicker&&anyData?`<div style="font-size:9px;color:#7c3aed;font-weight:700">incl. +$${BONUS_KICKER}</div>`:''}</td>
       </tr>`;
     }
     const monthly=q.months.map(mm=>bonusMonthOverall(bonusGet(a.name,year,mm),metrics));
@@ -1532,11 +1550,11 @@ function renderBonusQuarter(){
       <td style="padding:8px 10px;text-align:center;font-size:14px;font-weight:800;color:${total>0?'#15803d':'#cbd5e1'}">${qAvg!==null?'$'+total:'-'}${kicker&&total>0?`<div style="font-size:9px;color:#7c3aed;font-weight:700">incl. +$${BONUS_KICKER}</div>`:''}</td>
     </tr>`;
   }).join('');
-  const kickerBanner = isNew ? '' : `<div style="background:${kicker?'#f0fdf4':'#fef2f2'};border:1px solid ${kicker?'#bbf7d0':'#fecaca'};border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12px;color:${kicker?'#15803d':'#b91c1c'};line-height:1.5">
+  const kickerBanner = !bonusHasKicker(year) ? '' : `<div style="background:${kicker?'#f0fdf4':'#fef2f2'};border:1px solid ${kicker?'#bbf7d0':'#fecaca'};border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12px;color:${kicker?'#15803d':'#b91c1c'};line-height:1.5">
     ${kicker?`🎉 Team kicker EARNED: every agent is at ${BONUS_KICKER_THRESHOLD}%+ this quarter, so each gets an additional $${BONUS_KICKER}.`:`Team kicker not yet earned. It adds $${BONUS_KICKER} to every agent only when ALL agents reach ${BONUS_KICKER_THRESHOLD}%+ for the quarter.`}
   </div>`;
   const footNote = isNew
-    ? `Each month is worth up to $100 (seven KPIs at $${bonusPerKpiMonth(metrics).toFixed(2)} each). The quarter bonus is the three months added together, up to the $${BONUS_MAX_QUARTER} maximum.`
+    ? `Each month is worth up to $100 (${metrics.length} KPIs at $${bonusPerKpiMonth(metrics).toFixed(2)} each). The quarter is the three months added together, up to $${BONUS_MAX_QUARTER}${bonusHasKicker(year)?`, plus a $${BONUS_KICKER} team kicker when every agent reaches ${BONUS_KICKER_THRESHOLD}%+ this quarter (up to $${BONUS_MAX_QUARTER+BONUS_KICKER} total)`:' (no kicker from 2027 on)'}.`
     : `Quarter average is the mean of the months with scores entered. Bonus tiers: 100% = $300, 90-99% = $200, 85-89% = $100, below 85% = $0. Plus $${BONUS_KICKER} to everyone when all agents reach ${BONUS_KICKER_THRESHOLD}%+.`;
   return `
     <div style="font-size:14px;font-weight:800;color:#0f1e3d;margin-bottom:10px">📆 Quarterly Rollup & Bonus ${year}</div>
@@ -1608,10 +1626,10 @@ function renderProfileBonus(targetName){
     quarterBanner=`
     <div style="background:#faf5ff;border:1px solid #e9d5ff;border-radius:14px;padding:14px 18px;margin-bottom:16px">
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
-        <div style="font-size:26px;font-weight:800;color:#7c3aed">$${qEarned.toFixed(2)}</div>
+        <div style="font-size:26px;font-weight:800;color:#7c3aed">$${(qEarned+(bonusTeamKickerFor(year,qId)?BONUS_KICKER:0)).toFixed(2)}</div>
         <div style="font-size:11.5px;color:#5b21b6;line-height:1.5">
           <div style="font-weight:800">${q.label} earned so far</div>
-          <div>Out of the $${BONUS_MAX_QUARTER} quarterly maximum. Each month is worth up to $100.</div>
+          <div>Out of $${BONUS_MAX_QUARTER}${bonusHasKicker(year)?`, plus up to $${BONUS_KICKER} team kicker`:''}. Each month is worth up to $100.${bonusTeamKickerFor(year,qId)?` Team kicker currently earned (+$${BONUS_KICKER}).`:''}</div>
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
